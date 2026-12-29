@@ -5,4 +5,7 @@ Text & Code Editor
 
 chmod +x start.sh
 
+pip install -r requirements.txt
+
 ./start.sh
+
