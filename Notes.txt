@@ -1,0 +1,12 @@
+Edit-Editor is built and tested at /home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/.
+- Run with ./run.sh (Linux/macOS) or run.bat (Windows); venv is already set up, with config.json created.
+- Included: Dark Cobalt theme, multi-tab editor with 4-space Tab, syntax highlighting, persistent Find & Replace bar, zoom, geometry memory/center/reset, customizable toolbar, spell checker, AI pane with Alt+I context, models fetch, Agent Mode (default OFF), tools/skills/sandbox with confirmations, planning/build-test modes, secret redaction, TTS with pyttsx3/Piper, mic recording, audio upload, and faster-whisper/whisper.cpp transcription.
+- Tested offscreen across AI chat/tool loops, sandbox, preferences, toolbar, spell check, geometry, and voice failure paths. Set OPENCODE_API_KEY or configure AI settings on first launch.
+
+
+
+
+
+
+
+

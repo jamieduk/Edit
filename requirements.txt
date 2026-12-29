@@ -1,0 +1,10 @@
+PyQt6>=6.5
+pyspellchecker>=0.8
+pyttsx3>=2.90
+requests>=2.31
+numpy>=1.26
+sounddevice>=0.4.6
+soundfile>=0.12
+Pygments>=2.5
+faster-whisper>=1.2
+av==15.1.0
