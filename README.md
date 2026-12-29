@@ -13,3 +13,5 @@ pip install -r requirements.txt
 
 ./start.sh
 
+For Windows
+python main.py
