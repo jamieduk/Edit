@@ -1,8 +1,52 @@
+import os
 import sys
 from pathlib import Path
 
 BASE_DIR=Path(__file__).resolve().parent
 ICON_PATH=BASE_DIR / "assets" / "edit-logo.png"
+
+
+def _resolve_python_executable() -> Path:
+    venv_python=BASE_DIR / "venv" / "bin" / "python"
+    if venv_python.exists():
+        return venv_python
+    return Path(sys.executable).resolve()
+
+
+def ensure_desktop_file() -> Path | None:
+    if not sys.platform.startswith("linux"):
+        return None
+
+    applications_dir=Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "applications"
+    desktop_file=applications_dir / "edit-editor.desktop"
+    if desktop_file.exists():
+        return desktop_file
+
+    python_exec=_resolve_python_executable()
+    main_script=BASE_DIR / "main.py"
+    icon_entry=f"Icon={ICON_PATH}\n" if ICON_PATH.exists() else ""
+
+    content=(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Edit-Editor\n"
+        f"Exec={python_exec} {main_script} %F\n"
+        f"{icon_entry}"
+        "StartupWMClass=edit-editor\n"
+        "Terminal=false\n"
+        "Categories=Utility;TextEditor;\n"
+    )
+
+    try:
+        applications_dir.mkdir(parents=True, exist_ok=True)
+        temp_file=desktop_file.with_suffix(".desktop.tmp")
+        temp_file.write_text(content, encoding="utf-8")
+        temp_file.replace(desktop_file)
+    except OSError as exc:
+        print(f"Warning: could not create desktop entry at {desktop_file}: {exc}", file=sys.stderr)
+        return None
+
+    return desktop_file
 
 
 def main():
@@ -36,6 +80,8 @@ def main():
         print("Could not load Edit-Editor modules: %s" % exc, file=sys.stderr)
         print("Run from the project folder and install requirements: python -m pip install -r requirements.txt", file=sys.stderr)
         return 1
+
+    ensure_desktop_file()
 
     app=QApplication(sys.argv)
     app.setApplicationName("Edit The Best Text-Editor Ever!")
