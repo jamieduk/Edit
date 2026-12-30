@@ -41,7 +41,8 @@ def main():
     app.setApplicationName("Edit The Best Text-Editor Ever!")
     app.setApplicationDisplayName("Edit The Best Text-Editor Ever!")
     app.setOrganizationName("Edit The Best Text-Editor Ever!")
-    app.setDesktopFileName("Edit The Best Text-Editor Ever!")
+    app.setDesktopFileName("edit-editor")
+
     app.setStyle("Fusion")
 
     if ICON_PATH.exists():
