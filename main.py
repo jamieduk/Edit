@@ -35,7 +35,9 @@ def ensure_desktop_file() -> Path | None:
         "StartupWMClass=edit-editor\n"
         "Terminal=false\n"
         "Categories=Utility;TextEditor;\n"
+        "MimeType=text/plain;text/x-python;application/x-shellscript;text/markdown;application/json;text/html;text/css;application/javascript;application/xml;\n"
     )
+
 
     try:
         applications_dir.mkdir(parents=True, exist_ok=True)

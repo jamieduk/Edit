@@ -11,11 +11,13 @@ if [ ! -f "$DESKTOP_FILE" ]; then
 [Desktop Entry]
 Type=Application
 Name=Edit-Editor
-Exec=${DIR}/venv/bin/python ${DIR}/main.py
-Icon=${DIR}/assets/edit-logo.png
+Exec=/home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/venv/bin/python /home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/main.py %F
+Icon=/home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/assets/edit-logo.png
 StartupWMClass=edit-editor
 Terminal=false
 Categories=Utility;TextEditor;
+MimeType=text/plain;text/x-python;application/x-shellscript;text/markdown;application/json;text/html;text/css;application/javascript;application/xml;
+
 EOF
     desktop-file-validate "$DESKTOP_FILE"
     update-desktop-database "$HOME/.local/share/applications/" 2>/dev/null || true
