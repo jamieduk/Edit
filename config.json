@@ -49,7 +49,7 @@
     "api_key": "YOUR-OPENCODE-GO-API-KEY-HERE",
     "model": "deepseek-v4.1-flash",
     "user_agent": "Edit-Editor/1.0 (PyQt6; cross-platform)",
-    "session_id": "d70c513gha-254a-4a66-903c-05709abdbe70",
+    "session_id": "d70c513a-254a-4a66-903c-05709abdbe70",
     "agent_mode": true,
     "mode": "build",
     "redact_secrets": true,
@@ -189,9 +189,9 @@
     "selected_skill": "ethical_hacking_pentesting"
   },
   "sandbox": {
-    "timeout": 155,
-    "output_cap": 20000,
-    "workdir_mode": "project",
+    "timeout": 195,
+    "output_cap": 15000,
+    "workdir_mode": "temp",
     "temp_dir": "/tmp/edit-editor-sandbox",
     "allowlist_enabled": true,
     "allowlist": [
@@ -249,7 +249,15 @@
       "awk",
       "touch",
       "mkdir",
-      "import"
+      "import",
+      "date",
+      "nmap",
+      "arp-scan",
+      "whois",
+      "fping",
+      "masscan",
+      "nbtscan",
+      "nbtscan"
     ],
     "blocklist": [
       "\\bsudo\\b",
@@ -301,8 +309,14 @@
     "max_seconds": 520,
     "sample_rate": 16000
   },
-  "recent_files": [],
-  "open_files": [],
+  "recent_files": [
+    "/home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/Hacking/README.md",
+    "/home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/Hacking/Notes.txt"
+  ],
+  "open_files": [
+    "/home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/Hacking/Notes.txt",
+    "/home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor/Hacking/README.md"
+  ],
   "recent": {
     "max_items": 15,
     "restore_on_start": true

@@ -1,0 +1,5 @@
+sudo bash 01-host-discovery.sh 192.168.43.0/24
+
+sudo bash scripts/01-host-discovery.sh 192.168.43.0/24
+
+sudo bash scripts/02-port-scan.sh
