@@ -721,6 +721,7 @@ class MainWindow(QMainWindow):
 
     def open_ai_settings(self):
         dialog=AISettingsDialog(self.config, self)
+        dialog.settings_imported.connect(self.on_settings_imported)
         result=dialog.exec()
         if dialog.open_preferences:
             self.open_preferences(0)
@@ -731,6 +732,7 @@ class MainWindow(QMainWindow):
     def on_ai_settings_saved(self):
         if hasattr(self, "ai_pane"):
             self.ai_pane.reload_settings()
+            self.ai_pane.refresh_skills()
         self._sync_ai_menu()
         self.set_status("AI Settings saved")
 
@@ -744,7 +746,24 @@ class MainWindow(QMainWindow):
         dialog.preview_tts_requested.connect(lambda settings: self.start_tts(preview_settings=settings))
         dialog.applied.connect(self.on_preferences_applied)
         dialog.standalone_ai_saved.connect(self.on_ai_settings_saved)
+        dialog.skills_changed.connect(self.on_skills_changed)
+        dialog.settings_imported.connect(self.on_settings_imported)
         dialog.exec()
+
+    def on_settings_imported(self):
+        """Settings or skills were imported: re-apply everything to the window."""
+        self.apply_all_settings()
+        if hasattr(self, "ai_pane"):
+            self.ai_pane.reload_settings()
+            self.ai_pane.refresh_skills()
+        self._sync_ai_menu()
+        self.set_status("Settings imported")
+
+    def on_skills_changed(self):
+        """The skill library changed: rebuild the AI pane skill selector."""
+        if hasattr(self, "ai_pane"):
+            self.ai_pane.refresh_skills()
+        self.set_status("Skills updated")
 
     def on_preferences_applied(self):
         self.apply_all_settings()

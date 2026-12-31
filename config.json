@@ -24,9 +24,9 @@
   "toolbar": {
     "items": [
       "new",
-      "save_as",
       "open",
       "save",
+      "save_as",
       "find",
       "ai",
       "read_aloud",
@@ -46,18 +46,23 @@
   },
   "ai": {
     "api_base": "https://opencode.ai/zen/go/v1",
-    "api_key": "API-Key-Here",
+    "api_key": "YOUR-OPENCODE-GO-API-KEY-HERE",
     "model": "deepseek-v4.1-flash",
     "user_agent": "Edit-Editor/1.0 (PyQt6; cross-platform)",
-    "session_id": "dnghnghnghnghnghngh-5709abdbe70",
+    "session_id": "d70c513a-254a-4a66-903c-05709abdbe70",
     "agent_mode": true,
     "mode": "build",
     "redact_secrets": true,
     "temperature": 0.2,
     "max_tokens": 0,
-    "agent_max_steps": 30,
+    "agent_max_steps": 90,
+    "unlimited_steps": true,
+    "auto_grant_permissions": true,
     "workspace": "/home/jay/Documents/Scripts/AI/Opencode/Projects/DESKTOP-APPS/Edit-Editor",
-    "system_prompt_extra": ""
+    "system_prompt_extra": "",
+    "skills": [],
+    "disabled_skills": [],
+    "selected_skill": ""
   },
   "sandbox": {
     "timeout": 155,
@@ -146,6 +151,13 @@
     "whitelist": [],
     "test_command": "pytest -q",
     "test_timeout": 520
+  },
+  "security": {
+    "password": null,
+    "password_set": false,
+    "password_hint": "",
+    "encrypt_exports": false,
+    "encrypted_blobs": {}
   },
   "tts": {
     "engine": "pyttsx3",

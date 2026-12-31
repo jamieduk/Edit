@@ -66,9 +66,24 @@ DEFAULT_AI={
     "redact_secrets": True,
     "temperature": 0.2,
     "max_tokens": 0,
-    "agent_max_steps": 8,
+    "agent_max_steps": 50,
+    "unlimited_steps": False,
+    "auto_grant_permissions": False,
     "workspace": str(PROJECT_ROOT),
-    "system_prompt_extra": ""
+    "system_prompt_extra": "",
+    "skills": [],
+    "disabled_skills": [],
+    "selected_skill": ""
+}
+
+# Security preferences.  "password" holds only a salted PBKDF2-HMAC-SHA256 hash
+# of the settings password (see edit_editor/secure.py) - never the password.
+DEFAULT_SECURITY={
+    "password": None,
+    "password_set": False,
+    "password_hint": "",
+    "encrypt_exports": False,
+    "encrypted_blobs": {}
 }
 
 DEFAULT_CONFIG={
@@ -97,6 +112,7 @@ DEFAULT_CONFIG={
     "spellcheck": {"enabled": True, "language": "en", "custom_words": []},
     "ai": copy.deepcopy(DEFAULT_AI),
     "sandbox": copy.deepcopy(DEFAULT_SANDBOX),
+    "security": copy.deepcopy(DEFAULT_SECURITY),
     "tts": {
         "engine": "pyttsx3",
         "voice": "",
@@ -196,6 +212,72 @@ class Config(QObject):
         if emit:
             for prefix in sorted({key.split(".")[0] for key in mapping}):
                 self.changed.emit(prefix)
+
+    # ---------------------------------------------------------------- vault ---
+    def security(self):
+        return self.data.setdefault("security", {})
+
+    def password_record(self):
+        return (self.data.get("security", {}) or {}).get("password")
+
+    def has_password(self):
+        return bool(self.password_record())
+
+    def verify_password(self, password):
+        from . import secure
+        return secure.verify_password(password, self.password_record())
+
+    def set_password(self, password, hint=None):
+        """Store only the salted hash of ``password`` (never the password)."""
+        from . import secure
+        security=self.security()
+        security["password"]=secure.hash_password(password)
+        security["password_set"]=True
+        if hint is not None:
+            security["password_hint"]=str(hint)
+        self.save()
+
+    def clear_password(self):
+        security=self.security()
+        security["password"]=None
+        security["password_set"]=False
+        self.save()
+
+    def encrypted_blobs(self):
+        return self.security().setdefault("encrypted_blobs", {})
+
+    def vault_get(self, key, password):
+        """Decrypt and return the blob stored under ``key`` (None when absent)."""
+        from . import secure
+        envelope=self.encrypted_blobs().get(key)
+        if not envelope:
+            return None
+        return secure.decrypt_json(envelope, password)
+
+    def vault_set(self, key, value, password):
+        """Encrypt ``value`` with ``password`` and store it under ``key``."""
+        from . import secure
+        self.encrypted_blobs()[key]=secure.encrypt_json(value, password)
+        self.save()
+        return self.encrypted_blobs()[key]
+
+    def rotate_password(self, old_password, new_password):
+        """Re-encrypt every stored blob with ``new_password``.
+
+        Existing encrypted data is decrypted with the old password and
+        re-encrypted with the new one, so nothing is lost or re-entered.
+        Returns the number of blobs that were rotated.
+        """
+        from . import secure
+        blobs=self.encrypted_blobs()
+        rotated=0
+        for key, envelope in list(blobs.items()):
+            if not secure.is_envelope(envelope):
+                continue
+            blobs[key]=secure.reencrypt_envelope(envelope, old_password, new_password)
+            rotated += 1
+        self.set_password(new_password)
+        return rotated
 
     def env_api_key(self):
         return os.environ.get("OPENCODE_API_KEY", "").strip()

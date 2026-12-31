@@ -311,6 +311,8 @@ class PreferencesDialog(QDialog):
     reset_geometry_requested=pyqtSignal()
     applied=pyqtSignal()
     standalone_ai_saved=pyqtSignal()
+    skills_changed=pyqtSignal()
+    settings_imported=pyqtSignal()
 
     def __init__(self, config, parent=None):
         super().__init__(parent)
@@ -327,6 +329,8 @@ class PreferencesDialog(QDialog):
         self.tabs.addTab(_scroll_page(self._build_appearance_tab()), "Appearance")
         self.tabs.addTab(_scroll_page(self._build_spell_tab()), "Spell Check")
         self.ai_tab=AISettingsWidget(self.config, embedded=True)
+        self.ai_tab.skills_tab.skills_changed.connect(self.skills_changed.emit)
+        self.ai_tab.settings_imported.connect(self.settings_imported.emit)
         self.ai_tab.back_requested.connect(lambda: self.tabs.setCurrentIndex(0))
         self.ai_tab.open_standalone_requested.connect(self._open_standalone_ai_settings)
         self.tabs.addTab(self.ai_tab, "AI Settings")

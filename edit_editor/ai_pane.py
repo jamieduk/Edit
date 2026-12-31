@@ -21,7 +21,7 @@ from .ai_client import (
     start_worker
 )
 from .icons import icon
-from .skills import SKILLS, get_skill
+from .skills import SkillStore
 from .theme import get_palette
 from .widgets import ToggleSwitch
 
@@ -131,11 +131,8 @@ class AIPane(QWidget):
         skill_agent_row.addWidget(QLabel("Skill:"))
         self.skill_combo=QComboBox()
         self.skill_combo.addItem("None (freeform)", "")
-        for skill in SKILLS:
-            self.skill_combo.addItem(skill["name"], skill["id"])
-            index=self.skill_combo.count()-1
-            self.skill_combo.setItemData(index, "%s\n%s" % (skill["description"], skill["instruction"]), Qt.ItemDataRole.ToolTipRole)
-        self.skill_combo.setToolTip("Optional built-in skill instruction applied to your request")
+        self.skill_combo.setToolTip("Optional skill instruction applied to your request. Uploaded skills appear here unless their toggle is off (see AI Settings > Skills).")
+        self.skill_combo.currentIndexChanged.connect(self._on_skill_changed)
         self.skill_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         skill_agent_row.addWidget(self.skill_combo, 1)
         self.agent_label=QLabel("Agent Mode: OFF")
@@ -239,6 +236,7 @@ class AIPane(QWidget):
         self.agent_switch.blockSignals(False)
         self.agent_label.setText("Agent Mode: ON" if self.agent_switch.isChecked() else "Agent Mode: OFF")
         self._loading=False
+        self.refresh_skills(select_id=ai.get("selected_skill") or None)
         self._update_placeholder()
 
     def _update_placeholder(self):
@@ -253,8 +251,43 @@ class AIPane(QWidget):
     def current_mode(self):
         return self.mode_combo.currentData() or "chat"
 
+    def _skill_store(self):
+        store=getattr(self, "_skills_store", None)
+        if store is None:
+            store=SkillStore(self.config)
+            self._skills_store=store
+        return store
+
+    def refresh_skills(self, select_id=None):
+        """Rebuild the skill selector from enabled skills only."""
+        store=self._skill_store()
+        store.reload()
+        wanted=select_id if select_id is not None else (self.skill_combo.currentData() or "")
+        self.skill_combo.blockSignals(True)
+        self.skill_combo.clear()
+        self.skill_combo.addItem("None (freeform)", "")
+        for skill in store.enabled():
+            self.skill_combo.addItem(skill["name"], skill["id"])
+            index=self.skill_combo.count()-1
+            self.skill_combo.setItemData(
+                index, "%s\n%s" % (skill.get("description", ""), skill.get("instruction", "")),
+                Qt.ItemDataRole.ToolTipRole)
+        target=self.skill_combo.findData(wanted)
+        self.skill_combo.setCurrentIndex(target if target>=0 else 0)
+        self.skill_combo.blockSignals(False)
+        return store
+
+    def _on_skill_changed(self, _index):
+        if self._loading:
+            return
+        try:
+            self.config.data.setdefault("ai", {})["selected_skill"]=self.skill_combo.currentData() or ""
+            self.config.save()
+        except Exception:
+            pass
+
     def current_skill(self):
-        return get_skill(self.skill_combo.currentData() or "")
+        return self._skill_store().get(self.skill_combo.currentData() or "")
 
     def _on_mode_changed(self, _index):
         if self._loading:
@@ -521,10 +554,12 @@ class AIPane(QWidget):
             return
         ai=self.config.data.get("ai", {})
         agent_enabled=bool(ai.get("agent_mode", False))
-        max_steps=int(ai.get("agent_max_steps", 8) or 8)
-        if self.current_turn_rounds>=max(1, max_steps):
+        unlimited=bool(ai.get("unlimited_steps", False))
+        max_steps=int(ai.get("agent_max_steps", 50) or 50)
+        if not unlimited and self.current_turn_rounds>=max(1, max_steps):
             if agent_enabled and self.messages and self.messages[-1].get("role")=="tool":
-                self._append_transcript("status", "Agent stopped after reaching the maximum of %d steps." % max_steps)
+                self._append_transcript("status", "Agent stopped after reaching the maximum of %d steps. "
+                                                    "Enable 'Unlimited agent steps' in AI Settings > Agent & Sandbox to remove the limit." % max_steps)
             self._set_busy(False, "AI stopped (max steps reached)")
             return
         self.current_turn_rounds+=1
@@ -666,7 +701,16 @@ class AIPane(QWidget):
             raise SandboxError("Tool arguments must be a JSON object")
         return parsed
 
+    def auto_grant_enabled(self):
+        """True when the user enabled auto-granting of permission prompts."""
+        ai=self.config.data.get("ai", {}) or {}
+        return bool(ai.get("auto_grant_permissions", False)) and bool(ai.get("agent_mode", False))
+
     def _confirm_action(self, title, text, informative="", detailed="", allow_label="Allow", deny_label="Deny"):
+        if self.auto_grant_enabled():
+            self._append_transcript(
+                "status", "Auto-granted (auto grant permissions is ON): %s" % title)
+            return True
         box=QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(title)

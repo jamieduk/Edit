@@ -11,8 +11,10 @@ from PyQt6.QtWidgets import (
 from .agent_tools import TOOL_DEFINITIONS
 from .ai_client import APIWorker, fetch_models_request, start_worker
 from .config import DEFAULT_AI, DEFAULT_AI_BASE, DEFAULT_SANDBOX, PROJECT_ROOT
-from .skills import SKILLS
+from .skills import SkillStore
+from .skills_tab import SkillsTab
 from .theme import get_palette
+from .transfer_tab import TransferTab
 from .widgets import ToggleSwitch
 
 
@@ -29,6 +31,9 @@ class AISettingsWidget(QWidget):
     open_standalone_requested=pyqtSignal()
     open_preferences_requested=pyqtSignal()
     applied=pyqtSignal()
+    # Emitted when an import (settings or skills) changed the stored data, so
+    # the surrounding window can reload the AI pane and re-apply settings.
+    settings_imported=pyqtSignal()
 
     def __init__(self, config, embedded=True, parent=None):
         super().__init__(parent)
@@ -59,8 +64,43 @@ class AISettingsWidget(QWidget):
         self.tabs=QTabWidget()
         self.tabs.addTab(_scroll_page(self._build_connection_page()), "Connection & Model")
         self.tabs.addTab(_scroll_page(self._build_agent_page()), "Agent & Sandbox")
-        self.tabs.addTab(self._build_tools_page(), "Tools & Skills")
+        self.tabs.addTab(self._build_tools_page(), "Tools")
+        self.skills_tab=SkillsTab(self.config)
+        self.tabs.addTab(self.skills_tab, "Skills")
+        self.transfer_tab=TransferTab(self.config)
+        self.transfer_tab.settings_changed.connect(self._on_settings_imported)
+        self.tabs.addTab(_scroll_page(self.transfer_tab), "Export / Import")
         root.addWidget(self.tabs, 1)
+
+    def _skill_store(self):
+        store=getattr(self, "_skills_store", None)
+        if store is None:
+            store=SkillStore(self.config)
+            self._skills_store=store
+        return store
+
+    def _on_settings_imported(self):
+        """An import changed config: refresh every page and notify the window."""
+        self.load_from_config()
+        self.settings_imported.emit()
+
+    def refresh_skills(self):
+        """Reload the skill list from config / the skills folder."""
+        store=self._skill_store()
+        store.reload()
+        if getattr(self, "skills_tab", None) is not None:
+            self.skills_tab.reload_skills()
+        if getattr(self, "transfer_tab", None) is not None:
+            self.transfer_tab.refresh()
+        return store
+
+    def _on_unlimited_toggled(self, checked):
+        self.unlimited_steps_label.setText("Unlimited (no step limit)" if checked else "Limited")
+        if hasattr(self, "agent_steps_spin"):
+            self.agent_steps_spin.setEnabled(not checked)
+
+    def _on_auto_grant_toggled(self, checked):
+        self.auto_grant_label.setText("Auto grant: ON (no prompts)" if checked else "Ask each time")
 
     def _field_row(self, form, label, widget, tooltip=None):
         if tooltip:
@@ -190,9 +230,42 @@ class AISettingsWidget(QWidget):
         self.mode_combo.setToolTip("Default operating mode used by the AI assistant pane.")
         form.addRow("Operating Mode", self.mode_combo)
         self.agent_steps_spin=QSpinBox()
-        self.agent_steps_spin.setRange(1, 30)
-        self.agent_steps_spin.setToolTip("Maximum agent tool-calling rounds per request.")
+        self.agent_steps_spin.setRange(1, 999)
+        self.agent_steps_spin.setValue(50)
+        self.agent_steps_spin.setToolTip("Maximum agent tool-calling rounds per request (1-999, default 50). Ignored while Unlimited agent steps is ON.")
         form.addRow("Max Agent Steps", self.agent_steps_spin)
+        unlimited_wrap=QWidget()
+        unlimited_layout=QHBoxLayout(unlimited_wrap)
+        unlimited_layout.setContentsMargins(0, 0, 0, 0)
+        unlimited_layout.setSpacing(8)
+        self.unlimited_steps_switch=ToggleSwitch()
+        self.unlimited_steps_switch.setToolTip("Remove the step limit entirely: the agent keeps working until it finishes, however many steps that takes.")
+        self.unlimited_steps_switch.toggled.connect(self._on_unlimited_toggled)
+        self.unlimited_steps_label=QLabel("Limited")
+        unlimited_layout.addWidget(self.unlimited_steps_switch)
+        unlimited_layout.addWidget(self.unlimited_steps_label)
+        unlimited_layout.addStretch(1)
+        form.addRow("Unlimited Agent Steps", unlimited_wrap)
+        unlimited_note=QLabel("Unlimited steps lets the agent keep going until it is done, with no maximum round count. The Max Agent Steps value (1-999, default 50) applies while unlimited steps is OFF.")
+        unlimited_note.setWordWrap(True)
+        unlimited_note.setObjectName("mutedLabel")
+        form.addRow("", unlimited_note)
+        auto_grant_wrap=QWidget()
+        auto_grant_layout=QHBoxLayout(auto_grant_wrap)
+        auto_grant_layout.setContentsMargins(0, 0, 0, 0)
+        auto_grant_layout.setSpacing(8)
+        self.auto_grant_switch=ToggleSwitch()
+        self.auto_grant_switch.setToolTip("Grant permission automatically instead of showing a confirmation prompt for every file write, command and test run.")
+        self.auto_grant_switch.toggled.connect(self._on_auto_grant_toggled)
+        self.auto_grant_label=QLabel("Ask each time")
+        auto_grant_layout.addWidget(self.auto_grant_switch)
+        auto_grant_layout.addWidget(self.auto_grant_label)
+        auto_grant_layout.addStretch(1)
+        form.addRow("Auto Grant Permissions", auto_grant_wrap)
+        auto_grant_note=QLabel("When ON, the agent's file writes, shell commands and test runs are approved without a prompt (never while Agent Mode is off). The sandbox still enforces the timeout, output cap, allowlist and blocklist, so blocked commands are still rejected.")
+        auto_grant_note.setWordWrap(True)
+        auto_grant_note.setObjectName("mutedLabel")
+        form.addRow("", auto_grant_note)
         workspace_row=QWidget()
         workspace_layout=QHBoxLayout(workspace_row)
         workspace_layout.setContentsMargins(0, 0, 0, 0)
@@ -291,11 +364,14 @@ class AISettingsWidget(QWidget):
             lines.append("  %s" % fn.get("description", ""))
             lines.append("  arguments: %s" % param_text)
             lines.append("")
-        lines.append("BUILT-IN SKILLS")
+        lines.append("SKILLS")
         lines.append("")
-        for skill in SKILLS:
-            lines.append("- %s" % skill["name"])
-            lines.append("  %s" % skill["description"])
+        lines.append("Skills are managed on the Skills tab: upload readme.md style files, rename, edit, disable with the toggle, remove, and export or import them (optionally encrypted with a password).")
+        lines.append("")
+        for skill in self._skill_store().skills:
+            state="enabled" if skill.get("enabled", True) else "disabled"
+            lines.append("- %s [%s]" % (skill["name"], state))
+            lines.append("  %s" % skill.get("description", ""))
             lines.append("")
         lines.append("SECURITY NOTES")
         lines.append("")
@@ -310,6 +386,8 @@ class AISettingsWidget(QWidget):
     def set_palette(self, palette):
         self._palette=palette
         self.agent_switch.set_colors(palette["accent"], palette["border"], "#ffffff", palette["text_muted"])
+        self.unlimited_steps_switch.set_colors(palette["accent"], palette["border"], "#ffffff", palette["text_muted"])
+        self.auto_grant_switch.set_colors(palette["accent"], palette["border"], "#ffffff", palette["text_muted"])
         self._refresh_key_warning()
         if self.fetch_status.text():
             self._set_fetch_status(self.fetch_status.text(), self._fetch_status_kind if hasattr(self, "_fetch_status_kind") else "muted")
@@ -373,6 +451,10 @@ class AISettingsWidget(QWidget):
     def load_from_config(self):
         ai=self.config.data.get("ai", {})
         sb=self.config.data.get("sandbox", {})
+        if hasattr(self, "skills_tab"):
+            self.skills_tab.reload_skills()
+        if hasattr(self, "transfer_tab"):
+            self.transfer_tab.refresh()
         self.api_base_input.setText(ai.get("api_base") or DEFAULT_AI_BASE)
         self.api_key_input.setText(ai.get("api_key") or "")
         self.show_key_button.setChecked(False)
@@ -400,7 +482,17 @@ class AISettingsWidget(QWidget):
         self._on_agent_toggled(self.agent_switch.isChecked())
         mode_index=self.mode_combo.findData(ai.get("mode", "chat"))
         self.mode_combo.setCurrentIndex(mode_index if mode_index>=0 else 0)
-        self.agent_steps_spin.setValue(int(ai.get("agent_max_steps", 8) or 8))
+        self.agent_steps_spin.setValue(max(1, min(999, int(ai.get("agent_max_steps", 50) or 50))))
+        unlimited=bool(ai.get("unlimited_steps", False))
+        self.unlimited_steps_switch.blockSignals(True)
+        self.unlimited_steps_switch.setChecked(unlimited)
+        self.unlimited_steps_switch.blockSignals(False)
+        self._on_unlimited_toggled(unlimited)
+        auto_grant=bool(ai.get("auto_grant_permissions", False))
+        self.auto_grant_switch.blockSignals(True)
+        self.auto_grant_switch.setChecked(auto_grant)
+        self.auto_grant_switch.blockSignals(False)
+        self._on_auto_grant_toggled(auto_grant)
         self.workspace_input.setText(ai.get("workspace") or str(PROJECT_ROOT))
         index=self.workdir_mode_combo.findData(sb.get("workdir_mode", "project"))
         self.workdir_mode_combo.setCurrentIndex(index if index>=0 else 0)
@@ -431,6 +523,8 @@ class AISettingsWidget(QWidget):
         ai["agent_mode"]=bool(self.agent_switch.isChecked())
         ai["mode"]=self.mode_combo.currentData() or "chat"
         ai["agent_max_steps"]=int(self.agent_steps_spin.value())
+        ai["unlimited_steps"]=bool(self.unlimited_steps_switch.isChecked())
+        ai["auto_grant_permissions"]=bool(self.auto_grant_switch.isChecked())
         workspace=self.workspace_input.text().strip()
         if not workspace or not Path(workspace).expanduser().is_dir():
             workspace=str(PROJECT_ROOT)
@@ -489,6 +583,7 @@ class AISettingsWidget(QWidget):
 class AISettingsDialog(QDialog):
     saved=pyqtSignal()
     applied=pyqtSignal()
+    settings_imported=pyqtSignal()
 
     def __init__(self, config, parent=None):
         super().__init__(parent)
@@ -509,6 +604,7 @@ class AISettingsDialog(QDialog):
         root.addWidget(subtitle)
         self.widget=AISettingsWidget(config, embedded=False)
         self.widget.applied.connect(self.applied.emit)
+        self.widget.settings_imported.connect(self.settings_imported.emit)
         root.addWidget(self.widget, 1)
         footer=QHBoxLayout()
         self.open_preferences_button=QPushButton("Open Preferences...")
