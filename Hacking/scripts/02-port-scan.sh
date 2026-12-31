@@ -217,10 +217,12 @@ EOF
   # STAGE 4 - one table row per open port.
   #
   # gnmap port field format is:
-  #     port/state/proto/rpc/service/version/
-  # e.g. 53/open/tcp//domain///
-  #       80/open/tcp//http//Apache httpd 2.4.1/
-  # so: $1=port $2=state $3=proto $4=rpc $5=service $6=version
+  #     port/state/proto/rpc/service/version/extra/
+  # e.g. 53/open/tcp//domain///                          -> no version
+  #      8009/open/tcp//http//Amazon Whisperplay DIAL/   -> version in $7
+  # so: $1=port $2=state $3=proto $4=rpc $5=service $6=EMPTY $7=version
+  # NOTE: $6 is always empty in practice - the version lives in $7. Reading
+  # $6 silently yields "-" for every port even when -sV succeeded.
   # -------------------------------------------------------------------------
   ROWS="$OUT_DIR/${STAMP}-rows-${TAG}.tsv"
   : > "$ROWS"
@@ -235,7 +237,7 @@ EOF
     awk -F'/' -v host="$TARGET" '
       NF >= 5 && $2 == "open" {
         svc = ($5 == "" ? "-" : $5)
-        ver = ($6 == "" ? "-" : $6)
+        ver = ($7 == "" ? "-" : $7)
         printf "%s\t%s\t%s\t%s\n", host, $1, svc, ver
       }' <(awk -F'Ports: ' '/Ports:/ {print $2}' "$SRC" | tr ',' '\n' \
             | awk '{$1=$1; print}' | grep -E '^[0-9]+/open') >> "$ROWS"
