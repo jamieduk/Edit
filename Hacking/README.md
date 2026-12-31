@@ -48,7 +48,7 @@ cd Hacking
 bash scripts/00-arp-passive.sh
 
 # 2. Host discovery -> writes output/live-hosts.txt
-sudo bash scripts/01-host-discovery.sh 192.168.43.0/24
+sudo bash scripts/01-host-discovery.sh 192.168.1.0/24
 
 # 3. Port scan EVERY host in that list (no argument needed)
 sudo bash scripts/02-port-scan.sh
@@ -67,8 +67,8 @@ also pass a single IP (`sudo bash scripts/02-port-scan.sh 192.168.43.1`).
 
 ```bash
 # 01
-sudo bash scripts/01-host-discovery.sh 192.168.43.0/24 --discover-only   # no port probes
-sudo bash scripts/01-host-discovery.sh 192.168.43.0/24 --full           # all 65535 ports, prompts
+sudo bash scripts/01-host-discovery.sh 192.168.1.0/24 --discover-only   # no port probes
+sudo bash scripts/01-host-discovery.sh 192.168.1.0/24 --full           # all 65535 ports, prompts
 
 # 02
 sudo bash scripts/02-port-scan.sh --no-sv              # skip slow banner grabbing
