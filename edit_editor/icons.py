@@ -36,7 +36,9 @@ _SVG={
     "toolbar": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     "audio": '<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/>',
     "refresh": '<path d="M20 5v5h-5"/><path d="M19 10a8 8 0 0 0-14-3"/><path d="M4 19v-5h5"/><path d="M5 14a8 8 0 0 0 14 3"/>',
-    "back": '<path d="M19 12H5M11 6l-6 6 6 6"/>'
+    "back": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    "recent": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/>',
+    "remove": '<path d="M9 9l6 6M15 9l-6 6"/><circle cx="12" cy="12" r="8.5"/>'
 }
 
 

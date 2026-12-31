@@ -2,7 +2,7 @@
 name: Renamed Skill
 description: renamed for the test
 enabled: true
-id: renamed_skill_4
+id: new_skill_14
 ---
 
 # Renamed Skill

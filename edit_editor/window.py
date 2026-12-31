@@ -1,12 +1,12 @@
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QRect, QSize, Qt, QTimer
-from PyQt6.QtGui import QAction, QActionGroup, QCursor, QKeySequence
+from PyQt6.QtCore import QEvent, QRect, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QAction, QActionGroup, QColor, QCursor, QKeySequence, QPainter
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QDockWidget, QFileDialog, QHBoxLayout, QLabel,
     QMainWindow, QMenu, QMessageBox, QStackedWidget, QStatusBar, QTabBar,
-    QToolBar, QToolButton, QVBoxLayout, QWidget
+    QToolBar, QToolButton, QVBoxLayout, QWidget, QWidgetAction
 )
 
 from .ai_client import start_worker
@@ -17,6 +17,7 @@ from .editor import CodeEditor
 from .findbar import FindBar
 from .icons import icon
 from .preferences import PreferencesDialog
+from . import recent as recent_files
 from .spellcheck import SpellService
 from .syntax import LANGUAGES, detect_language
 from .theme import build_stylesheet, get_palette
@@ -26,6 +27,44 @@ from .voice import (
     AUDIO_EXTENSIONS, AUDIO_FILTER, AudioRecorder, TranscribeWorker,
     TranscriptDialog
 )
+
+
+class RecentFileRow(QWidget):
+    """One row of the Recent Files menu: [x] + filename + folder."""
+
+    clicked=pyqtSignal()
+
+    def __init__(self, parent=None, palette=None):
+        super().__init__(parent)
+        self._palette=palette or {}
+        self._hover=False
+        self.setObjectName("recentEntry")
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def enterEvent(self, event):
+        self._hover=True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hover=False
+        self.update()
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button()==Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, _event):
+        painter=QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color=QColor(self._palette.get("tab_active" if self._hover else "menu_bg", "#0d1e34"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 4, 4)
+        painter.end()
 
 
 class MainWindow(QMainWindow):
@@ -145,6 +184,7 @@ class MainWindow(QMainWindow):
         self.action_open=self._make_action("Open...", "open", "Ctrl+O", tooltip="Open file(s) (Ctrl+O)", slot=self.open_dialog)
         self.action_save=self._make_action("Save", "save", "Ctrl+S", tooltip="Save current document (Ctrl+S)", slot=self.save_current)
         self.action_save_as=self._make_action("Save As...", "save_as", "Ctrl+Shift+S", tooltip="Save current document as a new file (Ctrl+Shift+S)", slot=self.save_current_as)
+        self.action_clear_recent=self._make_action("Clear Recent Files", "clear", tooltip="Remove every entry from the Recent Files list", slot=self.clear_recent_files)
         self.action_close_tab=self._make_action("Close Tab", None, "Ctrl+W", tooltip="Close the current tab (Ctrl+W)", slot=lambda: self.close_tab(self.tab_bar.currentIndex()))
         self.action_quit=self._make_action("Quit", None, "Ctrl+Q", tooltip="Quit Edit-Editor (Ctrl+Q)", slot=self.close)
         self.action_undo=self._make_action("Undo", None, QKeySequence.StandardKey.Undo, tooltip="Undo (Ctrl+Z)", slot=self._edit_undo)
@@ -209,6 +249,12 @@ class MainWindow(QMainWindow):
         file_menu=menubar.addMenu("&File")
         file_menu.addAction(self.action_new)
         file_menu.addAction(self.action_open)
+        self.recent_menu=QMenu("Recent Files", self)
+        self.recent_menu.setToolTipsVisible(True)
+        self.recent_menu.setMouseTracking(True)
+        self.recent_menu.aboutToShow.connect(self._populate_recent_menu)
+        self.recent_menu.addAction(self.action_clear_recent)
+        file_menu.addMenu(self.recent_menu)
         file_menu.addSeparator()
         file_menu.addAction(self.action_save)
         file_menu.addAction(self.action_save_as)
@@ -777,6 +823,129 @@ class MainWindow(QMainWindow):
             self._rebuild_toolbar()
             self.set_status("Toolbar updated")
 
+    # ------------------------------------------------------------------ #
+    # Recent Files
+    # ------------------------------------------------------------------ #
+    def _recent_max_items(self):
+        try:
+            return max(1, int(self.config.data.get("recent", {}).get("max_items", 15) or 15))
+        except Exception:
+            return 15
+
+    def _populate_recent_menu(self):
+        """Rebuild the Recent Files submenu: [x] Remove icon + filename."""
+        menu=self.recent_menu
+        menu.clear()
+        paths=recent_files.recent_files(self.config)
+        if not paths:
+            empty=menu.addAction("No recent files")
+            empty.setEnabled(False)
+        for path in paths:
+            entry=self._make_recent_entry(path)
+            widget_action=QWidgetAction(menu)
+            widget_action.setDefaultWidget(entry)
+            menu.addAction(widget_action)
+        menu.addSeparator()
+        menu.addAction(self.action_clear_recent)
+        self.action_clear_recent.setEnabled(bool(paths))
+
+    def _make_recent_entry(self, path):
+        """One Recent Files row: a Remove icon before the filename."""
+        row=RecentFileRow(self.recent_menu, palette=self._palette)
+        layout=QHBoxLayout(row)
+        layout.setContentsMargins(6, 2, 8, 2)
+        layout.setSpacing(6)
+        remove_button=QToolButton(row)
+        remove_button.setObjectName("recentRemoveButton")
+        remove_button.setAutoRaise(True)
+        remove_button.setIconSize(QSize(14, 14))
+        remove_button.setIcon(icon("remove", self._palette.get("danger", "#ff5c7a"), self._palette.get("menu_bg", "#0d1e34")))
+        remove_button.setToolTip("Remove this file from Recent Files")
+        remove_button.setStatusTip("Remove this file from the Recent Files list")
+        remove_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        remove_button.clicked.connect(lambda checked=False, p=path: self.remove_recent_file(p))
+        layout.addWidget(remove_button)
+        label=QLabel(Path(path).name, row)
+        label.setObjectName("recentFileLabel")
+        label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        font=label.font()
+        font.setBold(True)
+        label.setFont(font)
+        layout.addWidget(label, 1)
+        folder=QLabel(str(Path(path).parent), row)
+        folder.setObjectName("mutedLabel")
+        folder.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        folder.setStyleSheet("color: %s;" % self._palette.get("text_dim", "#5f7fa3"))
+        layout.addWidget(folder)
+        row.setToolTip(path)
+        row.file_path=path
+        row.clicked.connect(lambda p=path: self.open_recent_file(p))
+        return row
+
+    def open_recent_file(self, path):
+        self.recent_menu.hide()
+        if not Path(path).exists():
+            QMessageBox.warning(self, "Recent Files", "That file no longer exists:\n%s" % path)
+            self.remove_recent_file(path)
+            return None
+        return self.open_file(path)
+
+    def remove_recent_file(self, path):
+        # Close the submenu first: the rows are rebuilt from scratch next time
+        # it opens, so the widget that was clicked is not deleted underneath us.
+        self._close_recent_menu()
+        recent_files.remove_recent_file(self.config, path)
+        self.set_status("Removed %s from Recent Files" % Path(path).name)
+        return True
+
+    def clear_recent_files(self):
+        self._close_recent_menu()
+        recent_files.clear_recent_files(self.config)
+        self.set_status("Recent Files list cleared")
+        return True
+
+    def _close_recent_menu(self):
+        try:
+            self.recent_menu.hide()
+            parent=self.recent_menu.parentWidget()
+            if parent is not None and hasattr(parent, "hide"):
+                parent.hide()
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------ #
+    # Previously open files (auto-loaded on start up)
+    # ------------------------------------------------------------------ #
+    def _remember_open_files(self):
+        paths=[]
+        for editor in self.editors:
+            file_path=getattr(editor, "file_path", None)
+            if not file_path:
+                continue
+            try:
+                if Path(file_path).is_file():
+                    paths.append(file_path)
+            except Exception:
+                continue
+        recent_files.set_open_files(self.config, paths)
+        return paths
+
+    def _restore_open_files_on_start(self, files):
+        restored=[]
+        if not (files or []):
+            if not bool(self.config.data.get("recent", {}).get("restore_on_start", True)):
+                return restored
+            for path in recent_files.open_files(self.config):
+                if not path:
+                    continue
+                try:
+                    if Path(path).is_file():
+                        if self.open_file(path, silent=True, remember=False) is not None:
+                            restored.append(path)
+                except Exception:
+                    continue
+        return restored
+
     def set_status(self, message):
         if hasattr(self, "status_label") and self.status_label is not None:
             self.status_label.setText(str(message))
@@ -903,8 +1072,10 @@ class MainWindow(QMainWindow):
         self.stack.removeWidget(editor)
         editor.deleteLater()
         if not self.editors:
+            self._remember_open_files()
             self.close()
             return
+        self._remember_open_files()
         self._on_tab_changed(self.tab_bar.currentIndex())
         self.set_status("Closed tab")
 
@@ -939,7 +1110,7 @@ class MainWindow(QMainWindow):
         for path in paths:
             self.open_file(path)
 
-    def open_file(self, path, silent=False):
+    def open_file(self, path, silent=False, remember=True):
         try:
             p=Path(path).expanduser().resolve()
         except Exception:
@@ -982,10 +1153,19 @@ class MainWindow(QMainWindow):
         editor.document().setModified(False)
         self._update_tab_title(editor)
         self._on_tab_changed(self.tab_bar.currentIndex())
+        if remember:
+            self._note_recent_file(str(p))
+        self._remember_open_files()
         self.set_status("Opened %s" % p.name)
         return editor
 
+    def _note_recent_file(self, path):
+        if not path:
+            return
+        recent_files.add_recent_file(self.config, path, max_items=self._recent_max_items())
+
     def _open_startup_files(self, files):
+        restored=self._restore_open_files_on_start(files)
         for path in files or []:
             if not path:
                 continue
@@ -996,6 +1176,9 @@ class MainWindow(QMainWindow):
                 pass
         if not self.editors:
             self.new_tab()
+        if restored:
+            self.set_status("Restored %d previously open file(s)" % len(restored))
+        self._remember_open_files()
 
     def save_editor(self, editor):
         if editor is None:
@@ -1028,6 +1211,8 @@ class MainWindow(QMainWindow):
             editor.set_language(detected)
         self._update_tab_title(editor)
         self._update_window_title()
+        self._note_recent_file(str(path))
+        self._remember_open_files()
         self.set_status("Saved %s" % path.name)
         return True
 
@@ -1583,6 +1768,7 @@ class MainWindow(QMainWindow):
             self._transcribe_worker=None
         if hasattr(self, "ai_pane"):
             self.ai_pane.shutdown()
+        self._remember_open_files()
         self._save_geometry()
         event.accept()
 

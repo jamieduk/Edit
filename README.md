@@ -15,3 +15,14 @@ pip install -r requirements.txt
 
 For Windows
 python main.py
+
+Recent Files & Session Restore
+
+- File > Recent Files lists the files you had open most recently (newest first).
+- Every entry shows a Remove icon (x) before the filename - click it to drop that
+  file from the list without opening it. "Clear Recent Files" empties the list.
+- Click a filename to reopen it; entries whose file is gone are removed for you.
+- Previously open files are reloaded automatically on start up, so you pick up
+  where you left off. Toggle this in Preferences > Editor
+  ("Reopen the files that were open when Edit-Editor last closed").
+- Stored in config.json as recent_files / open_files (recent.max_items, default 15).

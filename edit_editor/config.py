@@ -131,7 +131,12 @@ DEFAULT_CONFIG={
         "max_seconds": 120,
         "sample_rate": 16000
     },
-    "recent_files": []
+    "recent_files": [],
+    "open_files": [],
+    "recent": {
+        "max_items": 15,
+        "restore_on_start": True
+    }
 }
 
 

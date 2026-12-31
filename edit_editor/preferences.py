@@ -438,11 +438,13 @@ class PreferencesDialog(QDialog):
         self.show_status_bar_check=QCheckBox("Show status bar")
         self.show_toolbar_check=QCheckBox("Show toolbar")
         self.show_ai_pane_check=QCheckBox("Show AI assistant pane")
+        self.restore_open_files_check=QCheckBox("Reopen the files that were open when Edit-Editor last closed")
+        self.restore_open_files_check.setToolTip("Automatically load previously open files on start up")
         for widget in (self.auto_indent_check, self.line_numbers_check, self.word_wrap_check, self.insert_spaces_check):
             layout.addWidget(widget)
         form.addRow("Tab Width", self.tab_width_spin)
         layout.addLayout(form)
-        for widget in (self.show_find_bar_check, self.show_status_bar_check, self.show_toolbar_check, self.show_ai_pane_check):
+        for widget in (self.show_find_bar_check, self.show_status_bar_check, self.show_toolbar_check, self.show_ai_pane_check, self.restore_open_files_check):
             layout.addWidget(widget)
         note=QLabel("Tab inserts 4 spaces by default. With a multi-line selection Tab indents the selected lines and Shift+Tab unindents. Zoom with Ctrl+= / Ctrl+- / Ctrl+0 or Ctrl+mouse wheel.")
         note.setWordWrap(True)
@@ -532,6 +534,7 @@ class PreferencesDialog(QDialog):
         self.show_status_bar_check.setChecked(bool(editor.get("show_status_bar", True)))
         self.show_toolbar_check.setChecked(bool(editor.get("show_toolbar", True)))
         self.show_ai_pane_check.setChecked(bool(editor.get("show_ai_pane", True)))
+        self.restore_open_files_check.setChecked(bool(self.config.data.get("recent", {}).get("restore_on_start", True)))
         theme_index=self.theme_combo.findData(self.config.data.get("theme", "dark"))
         self.theme_combo.setCurrentIndex(theme_index if theme_index>=0 else 0)
         family=editor.get("font_family") or ""
@@ -565,6 +568,7 @@ class PreferencesDialog(QDialog):
         editor["show_status_bar"]=bool(self.show_status_bar_check.isChecked())
         editor["show_toolbar"]=bool(self.show_toolbar_check.isChecked())
         editor["show_ai_pane"]=bool(self.show_ai_pane_check.isChecked())
+        self.config.data.setdefault("recent", {})["restore_on_start"]=bool(self.restore_open_files_check.isChecked())
         self.config.data["theme"]=self.theme_combo.currentData() or "dark"
         editor["font_family"]="" if self.system_font_check.isChecked() else self.font_combo.currentFont().family()
         base_size=int(self.base_font_size_spin.value())
