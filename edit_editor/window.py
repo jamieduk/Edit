@@ -786,6 +786,7 @@ class MainWindow(QMainWindow):
             self,
             "About Edit-Editor",
             "<h3>Edit-Editor</h3>"
+            "<p>Made by J~Net (c) 2026</p>"
             "<p>A gedit-style cross-platform desktop text editor built with Python and PyQt6.</p>"
             "<p><b>Shortcuts:</b> Alt+I Ask AI &middot; Ctrl+F Find/Replace &middot; Ctrl+= / Ctrl+- / Ctrl+0 Zoom &middot; "
             "Ctrl+Alt+C Center Window &middot; Ctrl+Shift+R Reset Geometry &middot; F7 Spell Check &middot; F11 Full Screen</p>"
